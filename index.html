@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onlayn test</title>
+<meta name="claude:search" content="Maktab uchun onlayn test platformasi. O'qituvchi test yaratib kod beradi, o'quvchi ism, sinf va kod bilan to'liq ekranda test topshiradi, natijalar o'qituvchiga tartiblangan holda keladi.">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14213d;--mut:#5b6576;--line:#d9dee5;--acc:#0b6e66;--accd:#08524c;--bad:#b3261e;--ok:#1b7f3b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1520;--card:#18212f;--ink:#e8edf4;--mut:#9aa6b8;--line:#2b3547;--acc:#35b5a8;--accd:#5fd0c4;--bad:#ff8a80;--ok:#6fdc8c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+h1,h2,h3,button,label,th,.sans{font-family:"Trebuchet MS",Verdana,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:18px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px;margin:0 0 8px}
+p.m{color:var(--mut);margin:0 0 14px}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 12px}
+label{font-size:14px;color:var(--mut)}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:15px;cursor:pointer}
+button:hover{background:var(--accd)}button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}button.d{background:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.row>button{flex:0 0 auto}
+.err{color:var(--bad);min-height:20px;margin:0 0 8px}
+.opt{display:block;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:8px 0;cursor:pointer;color:var(--ink);font-size:16px}
+.opt input{width:auto;margin:0 10px 0 0}.opt.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:10px 0 18px}.bar i{display:block;height:100%;background:var(--acc)}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.timer{font:700 20px "Trebuchet MS",sans-serif}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.code{font:700 22px "Courier New",monospace;letter-spacing:3px;background:var(--bg);padding:3px 10px;border-radius:6px}
+.q{border:1px dashed var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+.q .o{display:flex;gap:8px;align-items:center}.q .o input[type=text]{margin:4px 0}.q .o input[type=radio]{width:auto;margin:0}
+#pause{position:fixed;inset:0;background:var(--ink);color:#fff;display:none;align-items:center;justify-content:center;z-index:99;padding:20px;text-align:center}
+#pause .b{background:var(--card);color:var(--ink);padding:28px;border-radius:12px;max-width:380px;width:100%}
+.warn{background:#fff4d6;color:#5a4300;border:1px solid #e6c768;padding:12px 14px;border-radius:8px;margin-bottom:16px;font-family:sans-serif;font-size:14px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="pause"><div class="b">
+<h2>Test to'xtatildi</h2>
+<p class="m">To'liq ekrandan chiqdingiz yoki oynani tark etdingiz. Davom etish uchun o'qituvchi bergan kodni kiriting.</p>
+<input id="pc" type="password" inputmode="numeric" placeholder="Kod" autocomplete="off">
+<p class="err" id="pe"></p>
+<button id="pb">Davom etish</button>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* ====== SOZLAMALAR ====== */
+// 1) Supabase: Project Settings > API dan URL va anon (publishable) kalitni qo'ying
+const SUPABASE_URL = "https://zprcteuzrivrcdrxglwo.supabase.co";
+const SUPABASE_KEY = "sb_publishable_qBh_U30xwYCEQF--wiXC0w_o__fgVe5";
+// 2) Admin login+parol SHA-256 xeshi ("login:parol")
+const ADMIN_HASH = "30aa786f091397777284d8b9d24cf7963c42d886e05bd450a5d633922cc259f2";
+// 3) Testni davom ettirish kodi
+const RESUME_CODE = "8898";
+/* ======================== */
+
+const $ = s => document.querySelector(s);
+const app = $("#app");
+const configured = !SUPABASE_URL.startsWith("YOUR_") && !SUPABASE_KEY.startsWith("YOUR_");
+let db = null;
+if (configured) db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    if (k === "on") for (const ev in attrs.on) e.addEventListener(ev, attrs.on[ev]);
+    else if (k === "class") e.className = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  }
+  kids.flat().forEach(c => e.append(c instanceof Node ? c : document.createTextNode(c ?? "")));
+  return e;
+}
+function show(...nodes) { app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+async function sha(s) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+const genCode = () => String(Math.floor(100000 + Math.random() * 900000));
+const fmt = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+const setupBanner = () => configured ? "" : h("div", { class: "warn" }, "Supabase hali ulanmagan. index.html ichidagi SUPABASE_URL va SUPABASE_KEY ni to'ldiring, aks holda testlar va natijalar saqlanmaydi.");
+
+/* ====== BOSH SAHIFA / O'QUVCHI KIRISHI ====== */
+function home(pre) {
+  const p = pre && pre.nm ? pre : {};
+  const name = h("input", { placeholder: "Masalan: Aliyev Vali", autocomplete: "off", value: p.nm || "" });
+  const cls = h("input", { placeholder: "Masalan: 9-A", value: p.cl || "" });
+  const err = h("p", { class: "err" });
+  const next = () => {
+    if (!name.value.trim() || !cls.value.trim()) { err.textContent = "Ism va sinfni kiriting."; return; }
+    codeStep(name.value.trim(), cls.value.trim());
+  };
+  cls.addEventListener("keydown", e => { if (e.key === "Enter") next(); });
+  show(setupBanner(),
+    h("div", { class: "card" }, h("h1", {}, "Onlayn test"), h("p", { class: "m" }, "Ism va sinfingizni kiriting."),
+      h("label", {}, "Ism va familiya"), name, h("label", {}, "Sinf"), cls, err, h("button", { on: { click: next } }, "Kirish")),
+    h("div", { class: "card" }, h("h3", {}, "O'qituvchimisiz?"), h("button", { class: "g", on: { click: adminLogin } }, "Admin sifatida kirish")));
+}
+
+function codeStep(nm, cl) {
+  const code = h("input", { placeholder: "6 xonali kod", inputmode: "numeric", autocomplete: "off" });
+  const err = h("p", { class: "err" });
+  const go = async () => {
+    err.textContent = "";
+    if (!code.value.trim()) { err.textContent = "Test kodini kiriting."; return; }
+    if (!db) { err.textContent = "Sayt hali sozlanmagan."; return; }
+    try {
+      const { data: t, error } = await db.from("tests").select("*").eq("code", code.value.trim()).maybeSingle();
+      if (error) throw error;
+      if (!t) { err.textContent = "Bunday kodli test topilmadi."; return; }
+      if (t.open === false) { err.textContent = "Bu test yopilgan."; return; }
+      lobby(nm, cl, code.value.trim(), t);
+    } catch (e) { err.textContent = "Ulanishda xato: " + e.message; }
+  };
+  code.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  show(h("div", { class: "card" }, h("h2", {}, `${nm}, ${cl}`), h("p", { class: "m" }, "O'qituvchi bergan test kodini kiriting."),
+    h("label", {}, "Test kodi"), code, err,
+    h("div", { class: "row" }, h("button", { class: "g", on: { click: () => home({ nm, cl }) } }, "Orqaga"), h("button", { on: { click: go } }, "Testni ochish"))));
+}
+
+function lobby(name, cls, code, t) {
+  show(h("div", { class: "card" }, h("h2", {}, t.title),
+    h("p", { class: "m" }, `${t.questions.length} ta savol, ${t.minutes} daqiqa. Boshlaganingizda sahifa to'liq ekranga o'tadi. To'liq ekrandan chiqsangiz yoki oynani tark etsangiz test to'xtaydi va o'qituvchi kodisiz davom ettira olmaysiz.`),
+    h("div", { class: "row" }, h("button", { class: "g", on: { click: () => codeStep(name, cls) } }, "Orqaga"),
+      h("button", { on: { click: async () => {
+        try { await document.documentElement.requestFullscreen(); } catch (e) {}
+        startTest({ name, cls, code, t, idx: 0, ans: {}, left: t.minutes * 60, viol: 0, paused: false });
+      } } }, "Testni boshlash"))));
+}
+
+/* ====== TEST JARAYONI ====== */
+let S = null, tick = null;
+const LS = "testSession";
+function save() { if (S) localStorage.setItem(LS, JSON.stringify(S)); }
+function startTest(s) { S = s; save(); render(); clearInterval(tick); tick = setInterval(onTick, 1000); }
+function onTick() {
+  if (!S || S.paused) return;
+  S.left--; const tm = $("#tm"); if (tm) tm.textContent = fmt(Math.max(S.left, 0));
+  if (S.left % 5 === 0) save();
+  if (S.left <= 0) finish();
+}
+function render() {
+  const t = S.t, q = t.questions[S.idx], n = t.questions.length;
+  const opts = q.options.map((o, i) => {
+    const sel = S.ans[S.idx] === i;
+    const r = h("input", { type: "radio", name: "o" }); r.checked = sel;
+    return h("label", { class: "opt" + (sel ? " sel" : ""), on: { click: () => { S.ans[S.idx] = i; save(); render(); } } }, r, o);
+  });
+  show(h("div", { class: "card" },
+    h("div", { class: "top" }, h("span", { class: "sans" }, `Savol ${S.idx + 1} / ${n}`), h("span", { class: "timer", id: "tm" }, fmt(Math.max(S.left, 0)))),
+    h("div", { class: "bar" }, h("i", { style: `width:${(S.idx + 1) / n * 100}%` })),
+    h("h3", {}, q.q), opts,
+    h("div", { class: "row", style: "margin-top:16px" },
+      h("button", { class: "g", on: { click: () => { if (S.idx > 0) { S.idx--; save(); render(); } } } }, "Oldingisi"),
+      S.idx < n - 1 ? h("button", { on: { click: () => { S.idx++; save(); render(); } } }, "Keyingisi")
+        : h("button", { on: { click: () => { if (confirm("Testni yakunlaysizmi?")) finish(); } } }, "Yakunlash"))));
+}
+async function finish() {
+  clearInterval(tick); const s = S; S = null; localStorage.removeItem(LS);
+  const total = s.t.questions.length;
+  const score = s.t.questions.reduce((a, q, i) => a + (s.ans[i] === q.correct ? 1 : 0), 0);
+  const pct = Math.round(score / total * 100);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  let saved = true;
+  try {
+    const r = await db.from("results").insert({ code: s.code, name: s.name, cls: s.cls, score, total, pct,
+      viol: s.viol, spent: s.t.minutes * 60 - Math.max(s.left, 0) });
+    if (r.error) saved = false;
+  } catch (e) { saved = false; }
+  show(h("div", { class: "card" }, h("h1", {}, `${score} / ${total}`), h("p", { class: "m" }, `${s.name}, natijangiz: ${pct}%.`),
+    saved ? h("p", { class: "m" }, "Natija o'qituvchiga yuborildi.") : h("p", { class: "err" }, "Natijani yuborib bo'lmadi. O'qituvchiga ayting."),
+    h("button", { on: { click: home } }, "Bosh sahifa")));
+}
+
+/* ====== PAUZA ====== */
+function pause() {
+  if (!S || S.paused) return;
+  S.paused = true; S.viol++; save();
+  $("#pause").style.display = "flex"; $("#pc").value = ""; $("#pe").textContent = "";
+}
+$("#pb").addEventListener("click", async () => {
+  if ($("#pc").value.trim() !== RESUME_CODE) { $("#pe").textContent = "Kod noto'g'ri."; return; }
+  try { await document.documentElement.requestFullscreen(); } catch (e) {}
+  S.paused = false; save(); $("#pause").style.display = "none";
+  if (!tick) tick = setInterval(onTick, 1000);
+  render();
+});
+$("#pc").addEventListener("keydown", e => { if (e.key === "Enter") $("#pb").click(); });
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) pause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+window.addEventListener("blur", pause);
+window.addEventListener("pagehide", () => { if (S) { S.paused = true; save(); } });
+window.addEventListener("beforeunload", e => { if (S) { S.paused = true; save(); e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("contextmenu", e => { if (S) e.preventDefault(); });
+
+/* Oyna yopilib qayta ochilsa: test pauzada qoladi */
+function restore() {
+  try {
+    const raw = localStorage.getItem(LS); if (!raw) return false;
+    S = JSON.parse(raw); S.paused = true; save();
+    show(h("div", { class: "card" }, h("h2", {}, "Test davom etmoqda"), h("p", { class: "m" }, "Oldingi test to'xtatilgan. Davom etish uchun o'qituvchi kodini kiriting.")));
+    $("#pause").style.display = "flex"; return true;
+  } catch (e) { localStorage.removeItem(LS); return false; }
+}
+
+/* ====== O'QITUVCHI ====== */
+function adminLogin() {
+  const l = h("input", { autocomplete: "username" }), p = h("input", { type: "password", autocomplete: "current-password" });
+  const err = h("p", { class: "err" });
+  const go = async () => {
+    if (await sha(l.value.trim() + ":" + p.value) === ADMIN_HASH) { sessionStorage.setItem("adm", "1"); panel(); }
+    else err.textContent = "Login yoki parol noto'g'ri.";
+  };
+  p.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  show(h("div", { class: "card" }, h("h2", {}, "O'qituvchi kirishi"), h("label", {}, "Login"), l, h("label", {}, "Parol"), p, err,
+    h("div", { class: "row" }, h("button", { class: "g", on: { click: home } }, "Orqaga"), h("button", { on: { click: go } }, "Kirish"))));
+}
+
+async function panel() {
+  if (!db) { show(setupBanner(), h("button", { on: { click: home } }, "Orqaga")); return; }
+  const list = h("div", {}, "Yuklanmoqda...");
+  show(h("div", { class: "top" }, h("h1", {}, "Boshqaruv paneli"), h("button", { class: "g", on: { click: () => { sessionStorage.removeItem("adm"); home(); } } }, "Chiqish")),
+    h("div", { class: "card" }, h("h2", {}, "Yangi test"), h("button", { on: { click: () => editor() } }, "Test yaratish")),
+    h("div", { class: "card" }, h("h2", {}, "Testlarim"), list));
+  const { data: tests, error } = await db.from("tests").select("*").order("created", { ascending: false });
+  if (error) { list.replaceChildren("Xato: " + error.message); return; }
+  if (!tests.length) { list.replaceChildren("Hali test yo'q."); return; }
+  list.replaceChildren(...tests.map(t => h("div", { class: "q" }, h("div", { class: "row" },
+    h("div", {}, h("h3", {}, t.title), h("span", { class: "code" }, t.code), h("span", { class: "m sans" }, `  ${t.questions.length} savol, ${t.minutes} daq.  `), h("b", { class: "sans" }, t.open === false ? "yopiq" : "ochiq")),
+    h("button", { on: { click: () => results(t.code, t) } }, "Natijalar"),
+    h("button", { class: "g", on: { click: async () => { await db.from("tests").update({ open: t.open === false }).eq("code", t.code); panel(); } } }, t.open === false ? "Ochish" : "Yopish"),
+    h("button", { class: "d", on: { click: async () => { if (confirm("Test va uning natijalari o'chirilsinmi?")) { await db.from("results").delete().eq("code", t.code); await db.from("tests").delete().eq("code", t.code); panel(); } } } }, "O'chirish")))));
+}
+
+function editor() {
+  const title = h("input", { placeholder: "Test nomi" }), min = h("input", { type: "number", value: 30, min: 1 });
+  const box = h("div", {}), err = h("p", { class: "err" });
+  function addQ() {
+    const q = h("input", { placeholder: "Savol matni" });
+    const radios = [], ins = [];
+    const rows = [0, 1, 2, 3].map(i => {
+      const r = h("input", { type: "radio", name: "c" + Math.random() }); radios.push(r);
+      const t = h("input", { type: "text", placeholder: "Variant " + "ABCD"[i] }); ins.push(t);
+      return h("div", { class: "o" }, r, t);
+    });
+    radios.forEach(r => r.name = radios[0].name); radios[0].checked = true;
+    const w = h("div", { class: "q" }, q, h("p", { class: "m sans" }, "To'g'ri javobni doira bilan belgilang."), rows,
+      h("button", { class: "g", on: { click: () => w.remove() } }, "Savolni o'chirish"));
+    w._get = () => ({ q: q.value.trim(), options: ins.map(i => i.value.trim()), correct: radios.findIndex(r => r.checked) });
+    box.append(w);
+  }
+  addQ();
+  show(h("div", { class: "card" }, h("h2", {}, "Yangi test"), h("label", {}, "Nomi"), title, h("label", {}, "Davomiyligi (daqiqa)"), min, box,
+    h("div", { class: "row" }, h("button", { class: "g", on: { click: addQ } }, "Savol qo'shish")), err,
+    h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "g", on: { click: panel } }, "Bekor qilish"),
+      h("button", { on: { click: async () => {
+        const qs = [...box.children].map(c => c._get());
+        if (!title.value.trim() || !qs.length || qs.some(x => !x.q || x.options.some(o => !o))) { err.textContent = "Nom, savollar va barcha variantlarni to'ldiring."; return; }
+        const code = genCode();
+        const r = await db.from("tests").insert({ code, title: title.value.trim(), minutes: +min.value || 30, questions: qs, open: true });
+        if (r.error) { err.textContent = "Saqlanmadi: " + r.error.message; return; }
+        panel();
+      } } }, "Saqlash va kod olish"))));
+}
+
+async function results(code, t) {
+  const sel = h("select", {}, h("option", { value: "pct" }, "Ball bo'yicha (yuqoridan)"), h("option", { value: "cls" }, "Sinf bo'yicha"), h("option", { value: "name" }, "Ism bo'yicha"), h("option", { value: "at" }, "Vaqt bo'yicha"));
+  const tbl = h("div", { class: "tw" }, "Yuklanmoqda...");
+  let rows = [];
+  const draw = () => {
+    const k = sel.value;
+    rows.sort((a, b) => k === "pct" ? b.pct - a.pct : k === "at" ? b.ms - a.ms : String(a[k]).localeCompare(String(b[k]), "uz", { numeric: true }) || b.pct - a.pct);
+    tbl.replaceChildren(h("table", {}, h("tr", {}, ["№", "Ism", "Sinf", "Ball", "Foiz", "Vaqt", "Chiqishlar"].map(x => h("th", {}, x))),
+      rows.map((r, i) => h("tr", {}, h("td", {}, i + 1), h("td", {}, r.name), h("td", {}, r.cls), h("td", {}, `${r.score}/${r.total}`), h("td", {}, r.pct + "%"), h("td", {}, fmt(r.spent || 0)), h("td", {}, r.viol)))));
+  };
+  sel.addEventListener("change", draw);
+  show(h("div", { class: "top" }, h("h1", {}, t.title), h("button", { class: "g", on: { click: panel } }, "Orqaga")),
+    h("div", { class: "card" }, h("p", { class: "m" }, "Kod: ", h("span", { class: "code" }, code)), h("label", {}, "Tartiblash"), sel,
+      h("button", { class: "g", on: { click: () => csv(rows, t.title) } }, "CSV yuklab olish"), h("div", { style: "height:12px" }), tbl));
+  const s = await db.from("results").select("*").eq("code", code);
+  if (s.error) { tbl.replaceChildren("Xato: " + s.error.message); return; }
+  rows = s.data.map(r => ({ ...r, ms: r.at ? new Date(r.at).getTime() : 0 }));
+  if (!rows.length) { tbl.replaceChildren("Hali natija yo'q."); return; }
+  draw();
+}
+function csv(rows, name) {
+  const esc = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const out = ["Ism,Sinf,Ball,Foiz,Sekund,Chiqishlar", ...rows.map(r => [r.name, r.cls, `${r.score}/${r.total}`, r.pct, r.spent, r.viol].map(esc).join(","))].join("\n");
+  const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + out], { type: "text/csv" })), download: name + ".csv" });
+  a.click();
+}
+
+/* ====== BOSHLASH ====== */
+if (!restore()) { sessionStorage.getItem("adm") ? panel() : home(); }
+</script>
+</body>
+</html>
